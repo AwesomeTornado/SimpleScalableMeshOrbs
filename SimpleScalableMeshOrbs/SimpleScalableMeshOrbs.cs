@@ -1,6 +1,3 @@
-using System.Reflection.Metadata.Ecma335;
-using System.Runtime.InteropServices;
-
 using FrooxEngine;
 using HarmonyLib;
 using ResoniteModLoader;
@@ -16,16 +13,29 @@ public class SimpleScalableMeshOrbs : ResoniteMod {
 	public override string Version => VERSION_CONSTANT;
 	public override string Link => "https://github.com/AwesomeTornado/SimpleScalableMeshOrbs/";
 
+	[AutoRegisterConfigKey]
+	private static readonly ModConfigurationKey<bool> ModEnabled = new ModConfigurationKey<bool>("Enabled", "Enables and disables the mod.", () => true);
+
+	[AutoRegisterConfigKey]
+	private static readonly ModConfigurationKey<bool> ShouldAddSpinner = new ModConfigurationKey<bool>("Add Spinner", "Adds a spinner to all mesh orbs", () => false);
+
+	[AutoRegisterConfigKey]
+	private static readonly ModConfigurationKey<bool> ShouldBeScalable = new ModConfigurationKey<bool>("Allow Scaling", "Allows mesh orbs to be scaled.", () => true);
+
+	private static ModConfiguration Config;
+
 	public override void OnEngineInit() {
+		Config = GetConfiguration();
 		Harmony harmony = new Harmony("com.__Choco__.SimpleScalableMeshOrbs");
 		Msg("SimpleScalableMeshOrbs Loaded!");
 		harmony.PatchAll();
 	}
 
-	//Example of how a HarmonyPatch can be formatted, Note that the following isn't a real patch and will not compile.
 	[HarmonyPatch(typeof(MeshOrb), "ConstructMaterialOrb")]
 	class OverrideMeshOrbCreation {
 		static bool Prefix(Slot slot, IAssetProvider<Mesh> mesh) {
+			if (!Config.GetValue(ModEnabled))
+				return true;
 			World world = slot.World;
 			IcoSphereMesh sphereMesh = world.GetSharedComponentOrCreate("MeshOrb_Sphere", delegate (IcoSphereMesh sphere) {
 				sphere.Radius.Value = 0.05f;
@@ -49,20 +59,21 @@ public class SimpleScalableMeshOrbs : ResoniteMod {
 			}, 0, false, false, null);
 			slot.AttachMesh(sphereMesh, sphereMaterial, 0);
 			Slot slot2 = slot.AddSlot("MeshPreview", true);
-			//slot2.AttachComponent<Spinner>(true, null).Speed = new float3(0f, 90f, 0f);
+			if (Config.GetValue(ShouldAddSpinner))
+				slot2.AttachComponent<Spinner>(true, null).Speed = new float3(0f, 90f, 0f);
 			Slot slot3 = slot2.AddSlot("Holder", true);
 			slot3.AttachMesh(mesh, wireframeMaterial, 0);
 			BoundingSphere bounds = BoundingSphere.FromBoundingBox(mesh.Asset.Bounds);
 			float scaleRatio = 1f / bounds.radius * 0.05f;
 			float3 @float = float3.One;
-			slot3.LocalScale = (@float) *scaleRatio;
+			slot3.LocalScale = (@float) * scaleRatio;
 			@float = -(bounds.center);
-			slot3.LocalPosition = (@float) *scaleRatio;
+			slot3.LocalPosition = (@float) * scaleRatio;
 			slot.AttachComponent<AssetProxy<Mesh>>(true, null).AssetReference.Target = mesh;
 			slot.AttachComponent<ReferenceProxy>(true, null).Reference.Target = mesh;
 			var grabbable = slot.AttachComponent<Grabbable>(true, null);
 			grabbable.ReparentOnRelease.Value = false;
-			grabbable.Scalable.Value = true;
+			grabbable.Scalable.Value = Config.GetValue(ShouldBeScalable);
 			slot.AttachComponent<Snapper>(true, null);
 			slot.AttachComponent<SphereCollider>(true, null).Radius.Value = 0.05f;
 
